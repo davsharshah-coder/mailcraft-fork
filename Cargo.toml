@@ -23,6 +23,7 @@ mailcraft-names = { path = "crates/names" }
 mailcraft-spell = { path = "crates/spell" }
 mailcraft-i18n = { path = "crates/i18n" }
 mailcraft-model = { path = "crates/model" }
+mailcraft-policy = { path = "crates/policy" }
 mailcraft-html = { path = "crates/html" }
 mailcraft-print = { path = "crates/print" }
 mailcraft-mime = { path = "crates/mime" }
