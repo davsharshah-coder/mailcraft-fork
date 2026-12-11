@@ -118,6 +118,10 @@ impl Access {
 }
 
 const SAFE: &[&str] = &[
+    // The owner's policy, read: what is held and what no rule may touch. Setting it is not safe
+    // ([`SETTINGS`]).
+    "policy.get",
+    "policy.decide",
     // A result the servers found for the owner's search, opened (and so fetched) as any message.
     "search.openServerResult",
     // File: content goes in and out as `data`; a path is refused separately.
@@ -637,6 +641,9 @@ const ACCOUNTS: &[&str] = &[
 const MAILBOX: &[&str] = &["file.new", "file.open", "file.save", "file.saveAs"];
 
 const SETTINGS: &[&str] = &[
+    // What no rule may touch, and what is held: an agent must not quietly block a sender or
+    // protect one, which would change what happens to the owner's mail.
+    "policy.set",
     // A message must not change the owner's custom dictionary, or read it back.
     "ui.dictionary.add",
     "ui.dictionary.remove",
