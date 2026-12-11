@@ -180,12 +180,21 @@ pub enum Outcome {
 }
 
 /// A mailbox's standing policy: two lists and the rules that run under it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Policy {
     protected: Vec<Entry>,
     blocked: Vec<Entry>,
     rules: Vec<Rule>,
     hold_days: i64,
+}
+
+/// No lists, no rules, and the usual hold: a policy that holds nothing must not hold it for
+/// nothing, which is what a derived `Default` would give and would make every held message due
+/// at once.
+impl Default for Policy {
+    fn default() -> Policy {
+        Policy { protected: Vec::new(), blocked: Vec::new(), rules: Vec::new(), hold_days: DEFAULT_HOLD_DAYS }
+    }
 }
 
 impl Policy {
@@ -228,6 +237,16 @@ impl Policy {
     /// How long blocked mail is held, in days.
     pub fn hold_days(&self) -> i64 {
         self.hold_days
+    }
+
+    /// The addresses and domains no rule may move.
+    pub fn protected(&self) -> &[Entry] {
+        &self.protected
+    }
+
+    /// The addresses and domains that are held.
+    pub fn blocked(&self) -> &[Entry] {
+        &self.blocked
     }
 
     /// The decision for one message. Total: every message gets exactly one outcome.

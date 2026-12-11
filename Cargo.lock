@@ -3666,6 +3666,7 @@ dependencies = [
  "mailcraft-model",
  "mailcraft-names",
  "mailcraft-openpgp",
+ "mailcraft-policy",
  "mailcraft-print",
  "mailcraft-pst",
  "mailcraft-smime",
@@ -3920,6 +3921,8 @@ version = "0.17.1"
 dependencies = [
  "mailcraft-model",
  "mailcraft-time",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

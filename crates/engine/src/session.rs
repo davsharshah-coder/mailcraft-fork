@@ -1393,6 +1393,10 @@ pub struct Session {
     pub mailbox: Mailbox,
     pub view: ViewState,
     pub sel: Selection,
+    /// The owner's standing policy: what no rule may touch, what is held, and which rule wins
+    /// when two want the same message (#2719). Empty until the owner sets one, so nothing
+    /// changes for a mailbox that has none.
+    pub policy: mailcraft_policy::Policy,
     /// Messages whose original (#30) couldn't be read when they were written whole, each once:
     /// looked at again at the next command ([`Session::ask_for_lost_originals`]).
     pub(crate) lost_originals: std::sync::Mutex<Vec<Id>>,
@@ -1838,6 +1842,7 @@ impl Session {
             mailbox,
             view: ViewState::default(),
             sel: Selection::default(),
+            policy: mailcraft_policy::Policy::default(),
             lost_originals: std::sync::Mutex::default(),
             told_held: std::sync::Mutex::default(),
             send_counts: std::sync::Mutex::default(),

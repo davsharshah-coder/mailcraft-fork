@@ -181,6 +181,9 @@ pub mod people_merge;
 pub mod picture;
 #[cfg(test)]
 mod picture_tests;
+pub mod policy;
+#[cfg(test)]
+mod policy_tests;
 #[cfg(test)]
 mod protected_moves_tests;
 pub mod quote_edit;
@@ -323,6 +326,7 @@ pub fn registry() -> Registry {
     v.extend(unsubscribe::specs());
     v.extend(keys::specs());
     v.extend(category::specs());
+    v.extend(policy::specs());
     v.extend(categories_remote::specs());
     v.extend(account::specs());
     v.extend(auto_replies::specs());
