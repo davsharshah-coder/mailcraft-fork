@@ -21,6 +21,7 @@
 
 use mailcraft_model::{Action, Id, Message, Rule};
 use mailcraft_time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 /// Most entries one list may hold: a configuration read from a file is outside input, and a
 /// hundred thousand entries is a mistake, not a mailbox's policy.
@@ -35,7 +36,11 @@ pub const DEFAULT_HOLD_DAYS: i64 = 7;
 const SECONDS_PER_DAY: i64 = 86_400;
 
 /// One line of a block or protect list.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// In configuration it is written as an address (`someone@example.com`) or, with a leading `@`,
+/// as a domain and everything under it (`@example.com`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct Entry {
     /// Lower-cased: an address, or a domain when [`Entry::domain`] is set.
     pub value: String,
@@ -44,6 +49,16 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// From its configured form: `someone@example.com` for one address, `@example.com` for a
+    /// domain and everything under it. `None` for anything else, so a typo is refused rather than
+    /// read as something wider.
+    pub fn parse(text: &str) -> Option<Entry> {
+        match text.trim().strip_prefix('@') {
+            Some(domain) => Entry::domain(domain),
+            None => Entry::address(text),
+        }
+    }
+
     /// One address, exactly. `None` for a string that is not one.
     pub fn address(value: &str) -> Option<Entry> {
         let value = normalize(value);
@@ -82,6 +97,55 @@ impl Entry {
             None => false,
         }
     }
+}
+
+impl TryFrom<String> for Entry {
+    type Error = PolicyError;
+
+    fn try_from(text: String) -> Result<Entry, PolicyError> {
+        Entry::parse(&text).ok_or(PolicyError::BadEntry(text))
+    }
+}
+
+impl From<Entry> for String {
+    fn from(entry: Entry) -> String {
+        if entry.domain { format!("@{}", entry.value) } else { entry.value }
+    }
+}
+
+/// Why a policy could not be read. A policy that will not parse is not a policy: nothing is
+/// half-applied, so a typo cannot quietly drop a protection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PolicyError {
+    /// A block or protect line that is neither an address nor `@domain`.
+    BadEntry(String),
+    /// A list is longer than [`MAX_ENTRIES`], which is a mistake rather than a mailbox's policy.
+    TooManyEntries { list: &'static str, count: usize },
+}
+
+impl std::fmt::Display for PolicyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PolicyError::BadEntry(text) => write!(f, "{text:?} is neither an address nor @domain"),
+            PolicyError::TooManyEntries { list, count } => {
+                write!(f, "the {list} list holds {count} entries, more than the {MAX_ENTRIES} allowed")
+            }
+        }
+    }
+}
+
+impl std::error::Error for PolicyError {}
+
+/// A policy as it is written in configuration. An unknown field is refused rather than ignored:
+/// a misspelt `protected` would otherwise read as an empty list.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct PolicyConfig {
+    pub protected: Vec<Entry>,
+    pub blocked: Vec<Entry>,
+    pub rules: Vec<Rule>,
+    /// How long blocked mail is held. `None` is [`DEFAULT_HOLD_DAYS`].
+    pub hold_days: Option<i64>,
 }
 
 /// Why a message is not being let through to the rules.
@@ -136,6 +200,19 @@ impl Policy {
         blocked.truncate(MAX_ENTRIES);
         rules.truncate(MAX_ENTRIES);
         Policy { protected, blocked, rules, hold_days: hold_days.clamp(1, MAX_HOLD_DAYS) }
+    }
+
+    /// A policy from its configured form. A list longer than [`MAX_ENTRIES`] is refused rather
+    /// than cut short: a policy read from outside is input, and quietly dropping the entries past
+    /// a limit would drop protections without saying so.
+    pub fn from_config(config: PolicyConfig) -> Result<Policy, PolicyError> {
+        for (list, count) in [("protected", config.protected.len()), ("blocked", config.blocked.len()), ("rules", config.rules.len())] {
+            if count > MAX_ENTRIES {
+                return Err(PolicyError::TooManyEntries { list, count });
+            }
+        }
+        let hold_days = config.hold_days.unwrap_or(DEFAULT_HOLD_DAYS);
+        Ok(Policy::new(config.protected, config.blocked, config.rules, hold_days))
     }
 
     /// Whether `address` is protected.

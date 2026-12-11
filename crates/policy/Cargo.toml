@@ -11,4 +11,8 @@ workspace = true
 
 [dependencies]
 mailcraft-model = { workspace = true }
+serde = { workspace = true }
 mailcraft-time = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

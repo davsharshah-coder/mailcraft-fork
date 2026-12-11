@@ -168,3 +168,58 @@ fn a_hold_outside_its_bounds_is_clamped() {
     let policy = Policy::new(Vec::new(), Vec::new(), Vec::new(), i64::MAX);
     assert_eq!(policy.hold_days(), MAX_HOLD_DAYS);
 }
+
+#[test]
+fn an_entry_parses_an_address_or_a_domain() {
+    assert_eq!(Entry::parse("Someone@Example.com"), Entry::address("someone@example.com"));
+    assert_eq!(Entry::parse("@Example.com"), Entry::domain("example.com"));
+    assert_eq!(Entry::parse("not an address"), None);
+    assert_eq!(Entry::parse(""), None);
+}
+
+#[test]
+fn an_entry_round_trips_through_its_written_form() {
+    for text in ["someone@example.com", "@example.com"] {
+        let entry = Entry::parse(text).expect("a written entry parses");
+        assert_eq!(String::from(entry), text);
+    }
+}
+
+#[test]
+fn a_typo_in_the_configuration_is_refused() {
+    // `blockd` must not read as an empty blocked list.
+    let refused = serde_json::from_str::<PolicyConfig>(r#"{"blockd": ["@spam.test"]}"#);
+    assert!(refused.is_err());
+}
+
+#[test]
+fn a_bad_entry_is_refused_rather_than_read_as_something_wider() {
+    let refused = serde_json::from_str::<PolicyConfig>(r#"{"blocked": ["not an address"]}"#);
+    assert!(refused.is_err());
+}
+
+#[test]
+fn a_configuration_builds_a_working_policy() {
+    let config: PolicyConfig = serde_json::from_str(
+        r#"{
+            "protected": ["kept@spam.test"],
+            "blocked": ["@spam.test"],
+            "holdDays": 3
+        }"#,
+    )
+    .expect("the configuration parses");
+    let policy = Policy::from_config(config).expect("the configuration is a policy");
+    assert_eq!(policy.hold_days(), 3);
+    assert!(matches!(policy.decide(&message("kept@spam.test", 1)), Outcome::Protected { .. }));
+    assert!(matches!(policy.decide(&message("anyone@spam.test", 1)), Outcome::Blocked { .. }));
+}
+
+#[test]
+fn a_list_past_its_limit_is_refused_not_cut_short() {
+    let blocked: Vec<Entry> = (0..=MAX_ENTRIES).filter_map(|i| Entry::address(&format!("sender{i}@example.com"))).collect();
+    let config = PolicyConfig { blocked, ..PolicyConfig::default() };
+    match Policy::from_config(config) {
+        Err(PolicyError::TooManyEntries { list, .. }) => assert_eq!(list, "blocked"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
